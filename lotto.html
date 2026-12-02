@@ -1,0 +1,425 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>로또 번호 추첨기</title>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+
+    :root {
+      --bg: #0f1115;
+      --card: #181b22;
+      --line: #262a33;
+      --text: #e8eaf0;
+      --muted: #8a90a0;
+      --ball: clamp(40px, 11vw, 56px);
+      --ball-sm: clamp(28px, 7.5vw, 34px);
+    }
+
+    body {
+      min-height: 100vh;
+      background: radial-gradient(circle at 50% 0%, #1b2030 0%, var(--bg) 60%);
+      color: var(--text);
+      font-family: "Pretendard", "Apple SD Gothic Neo", "Malgun Gothic", sans-serif;
+      display: flex;
+      justify-content: center;
+      padding: 40px 16px;
+    }
+
+    .wrap { width: 100%; max-width: 560px; }
+
+    h1 {
+      text-align: center;
+      font-size: clamp(1.5rem, 6vw, 2rem);
+      margin-bottom: 6px;
+    }
+
+    .sub {
+      text-align: center;
+      color: var(--muted);
+      font-size: 0.9rem;
+      margin-bottom: 28px;
+    }
+
+    .card {
+      background: var(--card);
+      border: 1px solid var(--line);
+      border-radius: 20px;
+      padding: clamp(20px, 5vw, 32px);
+      box-shadow: 0 16px 40px rgba(0, 0, 0, 0.4);
+    }
+
+    .result {
+      display: flex;
+      align-items: flex-end;
+      justify-content: center;
+      gap: clamp(6px, 2vw, 10px);
+      min-height: calc(var(--ball) + 24px);
+      flex-wrap: nowrap;
+      overflow: visible;
+    }
+
+    .placeholder { color: var(--muted); font-size: 0.95rem; align-self: center; }
+
+    /* 공 색깔은 JS에서 번호별 무지개 색상(hue)으로 지정 */
+    .ball {
+      width: var(--ball);
+      height: var(--ball);
+      flex-shrink: 0;
+      border-radius: 50%;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-weight: 800;
+      font-size: calc(var(--ball) * 0.4);
+      color: #fff;
+      text-shadow: 0 1px 3px rgba(0, 0, 0, 0.55);
+      background: radial-gradient(circle at 32% 28%,
+                  hsl(var(--h), 100%, 78%) 0%,
+                  hsl(var(--h), 85%, 52%) 45%,
+                  hsl(var(--h), 80%, 36%) 100%);
+      box-shadow: 0 6px 14px rgba(0, 0, 0, 0.4);
+    }
+
+    /* 위에서 떨어져 바닥에 튕기는 애니메이션 */
+    .ball.drop {
+      opacity: 0;
+      animation: drop 0.9s forwards;
+    }
+
+    @keyframes drop {
+      0%   { opacity: 0; transform: translateY(-160px) rotate(-200deg); animation-timing-function: cubic-bezier(0.55, 0, 1, 0.45); }
+      15%  { opacity: 1; }
+      55%  { transform: translateY(0) rotate(0) scale(1.12, 0.86); animation-timing-function: cubic-bezier(0, 0.55, 0.45, 1); }
+      72%  { transform: translateY(-26px) rotate(0) scale(0.96, 1.04); animation-timing-function: cubic-bezier(0.55, 0, 1, 0.45); }
+      86%  { transform: translateY(0) scale(1.05, 0.95); animation-timing-function: cubic-bezier(0, 0.55, 0.45, 1); }
+      93%  { transform: translateY(-6px) scale(1); }
+      100% { opacity: 1; transform: translateY(0) scale(1); }
+    }
+
+    .plus {
+      color: var(--muted);
+      font-size: calc(var(--ball) * 0.45);
+      font-weight: 300;
+      flex-shrink: 0;
+      align-self: center;
+    }
+    .plus.fade { opacity: 0; animation: fade 0.3s forwards; }
+    @keyframes fade { to { opacity: 1; } }
+
+    .buttons {
+      display: flex;
+      gap: 10px;
+      margin-top: 24px;
+    }
+
+    button {
+      flex: 1;
+      padding: 16px 12px;
+      border: none;
+      border-radius: 14px;
+      color: #fff;
+      font-size: 1.05rem;
+      font-weight: 700;
+      font-family: inherit;
+      cursor: pointer;
+      transition: transform 0.15s, filter 0.15s, opacity 0.15s, background 0.2s;
+      -webkit-tap-highlight-color: transparent;
+    }
+    button:hover { filter: brightness(1.1); }
+    button:active { transform: scale(0.98); }
+    button:disabled { opacity: 0.5; cursor: default; }
+
+    #drawBtn { background: linear-gradient(135deg, #6c8cff, #8f6cff); }
+    #autoBtn { background: #262a33; border: 1px solid #353a46; }
+    #autoBtn.on { background: linear-gradient(135deg, #ff5f6d, #ffc371); border-color: transparent; }
+
+    .auto-status {
+      margin-top: 12px;
+      height: 4px;
+      border-radius: 2px;
+      background: var(--line);
+      overflow: hidden;
+      visibility: hidden;
+    }
+    .auto-status.on { visibility: visible; }
+    .auto-status span {
+      display: block;
+      height: 100%;
+      width: 0;
+      background: linear-gradient(90deg, #ff5f6d, #ffc371);
+    }
+    .auto-status.on span { animation: progress 5s linear infinite; }
+    @keyframes progress { from { width: 0; } to { width: 100%; } }
+
+    section { margin-top: 28px; }
+
+    section h2 {
+      font-size: 0.95rem;
+      color: var(--muted);
+      font-weight: 600;
+      margin-bottom: 12px;
+      padding-left: 4px;
+    }
+
+    .history ul { list-style: none; }
+
+    .history li {
+      display: flex;
+      align-items: center;
+      gap: clamp(4px, 1.5vw, 8px);
+      padding: 12px 14px;
+      background: var(--card);
+      border: 1px solid var(--line);
+      border-radius: 14px;
+      margin-bottom: 8px;
+      animation: slide 0.35s ease-out;
+    }
+
+    @keyframes slide {
+      from { opacity: 0; transform: translateY(-8px); }
+      to   { opacity: 1; transform: translateY(0); }
+    }
+
+    .history .round {
+      color: var(--muted);
+      font-size: 0.8rem;
+      min-width: 36px;
+    }
+
+    .history .ball {
+      width: var(--ball-sm);
+      height: var(--ball-sm);
+      font-size: calc(var(--ball-sm) * 0.42);
+    }
+
+    .history .plus { font-size: calc(var(--ball-sm) * 0.55); }
+
+    .empty {
+      color: var(--muted);
+      font-size: 0.9rem;
+      justify-content: center;
+    }
+
+    /* 당첨 확률 표 */
+    .odds {
+      background: var(--card);
+      border: 1px solid var(--line);
+      border-radius: 14px;
+      overflow: hidden;
+    }
+
+    .odds table { width: 100%; border-collapse: collapse; font-size: 0.9rem; }
+
+    .odds th, .odds td {
+      padding: 11px 14px;
+      text-align: left;
+      border-bottom: 1px solid var(--line);
+    }
+    .odds tr:last-child td { border-bottom: none; }
+    .odds th { color: var(--muted); font-weight: 600; font-size: 0.8rem; }
+    .odds td:first-child { font-weight: 700; white-space: nowrap; }
+    .odds td.num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+    .odds th.num { text-align: right; }
+    .odds .cond { color: var(--muted); }
+
+    @media (max-width: 420px) {
+      .odds th, .odds td { padding: 10px 10px; font-size: 0.8rem; }
+    }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <h1>🎱 로또 번호 추첨기</h1>
+    <p class="sub">1 ~ 45 중 6개 + 보너스 1개</p>
+
+    <div class="card">
+      <div class="result" id="result">
+        <span class="placeholder">버튼을 눌러 번호를 뽑아보세요</span>
+      </div>
+      <div class="buttons">
+        <button id="drawBtn">추첨하기</button>
+        <button id="autoBtn">자동 추첨 ▶</button>
+      </div>
+      <div class="auto-status" id="autoStatus"><span></span></div>
+    </div>
+
+    <section class="history">
+      <h2>이전 추첨 결과</h2>
+      <ul id="history"><li class="empty">아직 기록이 없어요</li></ul>
+    </section>
+
+    <section>
+      <h2>당첨 확률</h2>
+      <div class="odds">
+        <table>
+          <thead>
+            <tr><th>등수</th><th>조건</th><th class="num">확률</th></tr>
+          </thead>
+          <tbody id="odds"></tbody>
+        </table>
+      </div>
+    </section>
+  </div>
+
+  <script>
+    const resultEl = document.getElementById('result');
+    const historyEl = document.getElementById('history');
+    const drawBtn = document.getElementById('drawBtn');
+    const autoBtn = document.getElementById('autoBtn');
+    const autoStatus = document.getElementById('autoStatus');
+
+    const STEP = 300;                       // 공 사이 간격(ms)
+    const ANIM_TIME = 6 * STEP + 250 + 900; // 마지막 보너스 공 착지까지
+    const AUTO_INTERVAL = 5000;
+
+    let current = null;
+    let history = [];
+    let round = 0;
+    let animating = false;
+    let autoTimer = null;
+
+    // 번호(1~45)를 빨강(0°)부터 보라(280°)까지 무지개 색상으로
+    function hue(n) {
+      return Math.round(((n - 1) / 44) * 280);
+    }
+
+    // 1~45에서 중복 없이 7개 뽑기 (피셔-예이츠 셔플)
+    function draw() {
+      const pool = Array.from({ length: 45 }, (_, i) => i + 1);
+      for (let i = pool.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [pool[i], pool[j]] = [pool[j], pool[i]];
+      }
+      return { main: pool.slice(0, 6).sort((a, b) => a - b), bonus: pool[6] };
+    }
+
+    function makeBall(n, delay) {
+      const el = document.createElement('div');
+      el.className = 'ball';
+      el.style.setProperty('--h', hue(n));
+      el.textContent = n;
+      if (delay !== undefined) {
+        el.classList.add('drop');
+        el.style.animationDelay = `${delay}ms`;
+      }
+      return el;
+    }
+
+    function makePlus(delay) {
+      const el = document.createElement('span');
+      el.className = 'plus';
+      el.textContent = '+';
+      if (delay !== undefined) {
+        el.classList.add('fade');
+        el.style.animationDelay = `${delay}ms`;
+      }
+      return el;
+    }
+
+    function renderHistory() {
+      historyEl.innerHTML = '';
+      if (history.length === 0) {
+        historyEl.innerHTML = '<li class="empty">아직 기록이 없어요</li>';
+        return;
+      }
+      history.forEach(h => {
+        const li = document.createElement('li');
+        const r = document.createElement('span');
+        r.className = 'round';
+        r.textContent = `${h.round}회`;
+        li.appendChild(r);
+        h.main.forEach(n => li.appendChild(makeBall(n)));
+        li.appendChild(makePlus());
+        li.appendChild(makeBall(h.bonus));
+        historyEl.appendChild(li);
+      });
+    }
+
+    function runDraw() {
+      if (animating) return;
+
+      if (current) {
+        history.unshift(current);
+        history = history.slice(0, 5);
+        renderHistory();
+      }
+
+      round++;
+      current = { round, ...draw() };
+
+      resultEl.innerHTML = '';
+      current.main.forEach((n, i) => resultEl.appendChild(makeBall(n, i * STEP)));
+      resultEl.appendChild(makePlus(6 * STEP));
+      resultEl.appendChild(makeBall(current.bonus, 6 * STEP + 250));
+
+      animating = true;
+      drawBtn.disabled = true;
+      setTimeout(() => {
+        animating = false;
+        drawBtn.disabled = !!autoTimer;
+      }, ANIM_TIME);
+    }
+
+    function restartProgress() {
+      const bar = autoStatus.querySelector('span');
+      bar.style.animation = 'none';
+      bar.offsetWidth; // 리플로우로 애니메이션 재시작
+      bar.style.animation = '';
+    }
+
+    function startAuto() {
+      autoBtn.classList.add('on');
+      autoBtn.textContent = '자동 정지 ■';
+      autoStatus.classList.add('on');
+      drawBtn.disabled = true;
+      runDraw();
+      restartProgress();
+      autoTimer = setInterval(() => {
+        runDraw();
+        restartProgress();
+      }, AUTO_INTERVAL);
+    }
+
+    function stopAuto() {
+      clearInterval(autoTimer);
+      autoTimer = null;
+      autoBtn.classList.remove('on');
+      autoBtn.textContent = '자동 추첨 ▶';
+      autoStatus.classList.remove('on');
+      drawBtn.disabled = animating;
+    }
+
+    drawBtn.addEventListener('click', runDraw);
+    autoBtn.addEventListener('click', () => (autoTimer ? stopAuto() : startAuto()));
+
+    // 당첨 확률 계산
+    function C(n, k) {
+      let r = 1;
+      for (let i = 1; i <= k; i++) r = (r * (n - k + i)) / i;
+      return Math.round(r);
+    }
+
+    const total = C(45, 6); // 8,145,060
+    const ranks = [
+      { rank: '1등', cond: '6개 일치',          ways: 1 },
+      { rank: '2등', cond: '5개 + 보너스 일치', ways: C(6, 5) * 1 },
+      { rank: '3등', cond: '5개 일치',          ways: C(6, 5) * C(38, 1) },
+      { rank: '4등', cond: '4개 일치',          ways: C(6, 4) * C(39, 2) },
+      { rank: '5등', cond: '3개 일치',          ways: C(6, 3) * C(39, 3) },
+    ];
+
+    document.getElementById('odds').innerHTML = ranks.map(r => {
+      const oneIn = Math.round(total / r.ways).toLocaleString('ko-KR');
+      const pct = (r.ways / total) * 100;
+      const pctText = pct >= 0.01 ? pct.toFixed(2) : pct.toPrecision(2);
+      return `<tr>
+        <td>${r.rank}</td>
+        <td class="cond">${r.cond}</td>
+        <td class="num">1 / ${oneIn}<br><span class="cond">${pctText}%</span></td>
+      </tr>`;
+    }).join('');
+  </script>
+</body>
+</html>
